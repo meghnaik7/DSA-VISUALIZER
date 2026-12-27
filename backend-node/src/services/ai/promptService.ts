@@ -2,7 +2,7 @@ import { RequirementFlags } from "../../types/ai";
 import { normalizeQuery } from "../../utils/normalizeQuery";
 import { buildVisualizationRules } from "../visualization/visualizationService";
 
-export const PROMPT_VERSION = "2";
+export const PROMPT_VERSION = "3";
 
 export function getPrompt(
   query: string,

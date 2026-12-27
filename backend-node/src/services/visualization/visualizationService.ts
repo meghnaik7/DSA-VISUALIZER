@@ -33,6 +33,10 @@ VISUALIZATION SCRIPT RULES:
   }
 - "steps" is a non-empty array. Every item has "description" (one simple sentence for a beginner saying what happens and why) plus the state needed to draw it.
 - "render(index)" draws step number index inside container (an HTML div). It must be able to draw any step on its own, because the user can move backwards.
+- "render" must contain the complete drawing code. Never leave placeholders, TODOs or comments such as "drawing logic here".
+- Write every value as visible text inside its shape (numbers in array cells, names in graph and tree nodes), and draw all edges. Text must be readable on its background.
+- Record a separate step for each comparison, move, visit and final result, not one step per loop.
+- Handle missing data: a graph node may have no outgoing edges, so give every node an entry first. Edges are undirected unless the algorithm needs direction.
 - Do not add buttons, timers or autoplay: the page already provides Play, Pause, Next and Previous.
 - Do not use the network, browser storage, eval or images. Create SVG with viewBox "0 0 width height".
 - Highlight what is active in this step, show variable names and pointers, and use different colours for active, done and discarded items.

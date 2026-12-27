@@ -68,7 +68,7 @@ describe("POST /api/v1/ai/generate", () => {
     expect(res.body.requestId).toBe("req-test-001");
     expect(res.body.artifact.approach.title).toBe("DFS");
     expect(res.body.metadata.provider).toBe("openai");
-    expect(res.body.metadata.promptVersion).toBe("2");
+    expect(res.body.metadata.promptVersion).toBe("3");
     expect(res.body.metadata.generatedAt).toBeDefined();
   });
 
