@@ -15,9 +15,9 @@ const validArtifact = {
   timeComplexity: { value: "O(V + E)", explanation: "Visit every vertex and edge once" },
   spaceComplexity: { value: "O(V)", explanation: "Recursion stack depth" },
   visualizationScript: {
-    library: "react-flow",
+    library: "d3",
     language: "javascript",
-    code: "const nodes = []; export default nodes;",
+    code: "function createVisualization() { return { steps: [{ description: 'Start' }], render() {} }; }",
   },
 };
 
@@ -33,7 +33,7 @@ const allFlagsRequest = {
     spaceComplexity: true,
     visualizationScript: true,
   },
-  visualizationLibrary: "react-flow",
+  visualizationLibrary: "d3",
   outputLanguage: "java",
 };
 
@@ -68,7 +68,7 @@ describe("POST /api/v1/ai/generate", () => {
     expect(res.body.requestId).toBe("req-test-001");
     expect(res.body.artifact.approach.title).toBe("DFS");
     expect(res.body.metadata.provider).toBe("openai");
-    expect(res.body.metadata.promptVersion).toBe("1");
+    expect(res.body.metadata.promptVersion).toBe("3");
     expect(res.body.metadata.generatedAt).toBeDefined();
   });
 
@@ -180,7 +180,11 @@ describe("POST /api/v1/ai/generate", () => {
       code: "ECONNABORTED",
       __isAxios: true,
     });
-    mockedAxios.post.mockRejectedValueOnce(timeoutErr);
+    // First attempt plus the default 2 retries (env is read at import time)
+    mockedAxios.post
+      .mockRejectedValueOnce(timeoutErr)
+      .mockRejectedValueOnce(timeoutErr)
+      .mockRejectedValueOnce(timeoutErr);
 
     const res = await request(app).post("/api/v1/ai/generate").send(allFlagsRequest);
     expect(res.status).toBe(504);
@@ -206,7 +210,7 @@ describe("POST /api/v1/ai/generate", () => {
     mockAISuccess();
     const res = await request(app).post("/api/v1/ai/generate").send(allFlagsRequest);
     expect(res.status).toBe(200);
-    expect(res.body.artifact.visualizationScript.library).toBe("react-flow");
+    expect(res.body.artifact.visualizationScript.library).toBe("d3");
     expect(res.body.artifact.visualizationScript.code).toBeTruthy();
   });
 
@@ -224,6 +228,60 @@ describe("POST /api/v1/ai/generate", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.artifact.visualizationScript).toBeUndefined();
+  });
+
+  // ── Example input ─────────────────────────────────────────────────────────
+
+  it("puts inputData into the AI prompt", async () => {
+    mockAISuccess();
+    const res = await request(app)
+      .post("/api/v1/ai/generate")
+      .send({ ...allFlagsRequest, inputData: { array: [5, 3, 8] } });
+
+    expect(res.status).toBe(200);
+    const body = mockedAxios.post.mock.calls[0][1] as { messages: { content: string }[] };
+    expect(body.messages[0].content).toContain('{"array":[5,3,8]}');
+  });
+
+  it("returns 400 for oversized inputData", async () => {
+    const res = await request(app)
+      .post("/api/v1/ai/generate")
+      .send({ ...allFlagsRequest, inputData: { text: "x".repeat(4001) } });
+    expect(res.status).toBe(400);
+    expect(mockedAxios.post).not.toHaveBeenCalled();
+  });
+
+  // ── Visualization page ────────────────────────────────────────────────────
+
+  it("returns a page and animates a default example for a known algorithm", async () => {
+    mockAISuccess();
+    const res = await request(app)
+      .post("/api/v1/ai/generate")
+      .send({ ...allFlagsRequest, query: "I want to learn binary search" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.artifact.visualizationScript.html).toContain('"target":23');
+    const body = mockedAxios.post.mock.calls[0][1] as { messages: { content: string }[] };
+    expect(body.messages[0].content).toContain("createVisualization");
+    expect(body.messages[0].content).toContain('"target":23');
+  });
+
+  it("returns 502 when the AI script is broken", async () => {
+    mockAISuccess({
+      ...validArtifact,
+      visualizationScript: { library: "d3", language: "javascript", code: "function createVisualization( {" },
+    });
+    const res = await request(app).post("/api/v1/ai/generate").send(allFlagsRequest);
+    expect(res.status).toBe(502);
+    expect(res.body.error.code).toBe("AI_OUTPUT_VALIDATION_FAILED");
+  });
+
+  it("returns 400 for a library that cannot run in the page", async () => {
+    const res = await request(app)
+      .post("/api/v1/ai/generate")
+      .send({ ...allFlagsRequest, visualizationLibrary: "react-flow" });
+    expect(res.status).toBe(400);
+    expect(mockedAxios.post).not.toHaveBeenCalled();
   });
 
   // ── requestId passthrough ──────────────────────────────────────────────────

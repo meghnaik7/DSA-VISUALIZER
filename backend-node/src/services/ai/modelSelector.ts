@@ -25,7 +25,7 @@ async function callOpenAI(prompt: string, config: AIProviderConfig): Promise<str
       {
         model: config.model,
         messages: [{ role: "user", content: prompt }],
-        temperature: 0.2,
+        temperature: 0.1,
         response_format: { type: "json_object" },
       },
       {

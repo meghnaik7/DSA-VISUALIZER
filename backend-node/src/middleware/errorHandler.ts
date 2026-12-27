@@ -39,6 +39,7 @@ export function errorHandler(
       AUTH_FAILED: 502,
       PARSE_FAILED: 502,
       AI_OUTPUT_VALIDATION_FAILED: 502,
+      INVALID_VISUALIZATION: 400,
     };
     const status = statusMap[err.code] ?? 500;
     body.error = { code: err.code, message: err.message };

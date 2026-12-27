@@ -1,10 +1,12 @@
 import { z } from "zod";
-import { VisualizationScriptSchema } from "./aiResponseSchema";
+import { getLibrary, SUPPORTED_LIBRARIES } from "../services/visualization/visualizationRegistry";
 
-// Standalone validator for the visualization script section
-export const VisualizationScriptValidator = VisualizationScriptSchema.refine(
-  (s) => typeof s.code === "string" && s.code.trim().length > 0,
-  { message: "visualizationScript.code must not be empty" }
-);
+export const UNSUPPORTED_LIBRARY_MESSAGE = `must be one of: ${SUPPORTED_LIBRARIES.join(", ")}`;
 
-export type ValidatedVisualizationScript = z.infer<typeof VisualizationScriptValidator>;
+export const BuildVisualizationSchema = z.object({
+  library: z
+    .string()
+    .refine((name) => getLibrary(name) !== undefined, { message: UNSUPPORTED_LIBRARY_MESSAGE }),
+  code: z.string().min(1).max(50_000),
+  inputData: z.record(z.unknown()).default({}),
+});

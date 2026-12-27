@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DSA Visualizer</title>
+<link rel="icon" href="data:,">
+<style>
+  body { max-width: 900px; margin: 0 auto; padding: 16px; font: 16px system-ui, sans-serif; color: #1f2937; }
+  form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 12px; }
+  label { display: grid; gap: 4px; font-size: 14px; }
+  label.wide { flex: 1 1 100%; }
+  input, select, button { font: inherit; padding: 8px; }
+  button { cursor: pointer; }
+  iframe { width: 100%; height: 560px; border: 1px solid #d1d5db; }
+  pre { background: #f3f4f6; padding: 12px; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  summary { cursor: pointer; margin: 12px 0; }
+  #status.error { color: #b91c1c; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<!-- Basic page for testing the backend until the React frontend exists -->
+<h1>DSA Visualizer</h1>
+
+<form id="auth">
+  <label>Email <input id="email" type="email" required></label>
+  <label>Password (8+ characters) <input id="password" type="password" minlength="8" required></label>
+  <button value="login">Log in</button>
+  <button value="register">Register</button>
+</form>
+
+<form id="ask" hidden>
+  <label class="wide">What do you want to learn?
+    <input id="query" placeholder="I want to learn binary search" minlength="3" maxlength="2000" required>
+  </label>
+  <label class="wide">Your own input as JSON (optional)
+    <input id="data" placeholder='{"array":[1,3,5,7],"target":5}'>
+  </label>
+  <label>Type
+    <select id="type"><option value="ALGORITHM">Algorithm</option><option value="PROBLEM">Problem</option></select>
+  </label>
+  <label>Code language
+    <select id="language"><option>java</option><option>python</option><option>cpp</option><option>javascript</option></select>
+  </label>
+  <label>Animation library
+    <select id="library"><option value="d3">D3</option><option value="gsap">GSAP</option><option value="vanilla">Plain JavaScript</option></select>
+  </label>
+  <button>Visualize</button>
+</form>
+
+<p id="status" role="status"></p>
+
+<main id="result" hidden>
+  <h2 id="title"></h2>
+  <!-- allow-scripts only: the generated code cannot reach this page or the token -->
+  <iframe id="viz" sandbox="allow-scripts" title="Visualization"></iframe>
+  <h3>Explanation</h3><p id="explanation"></p>
+  <h3>Time complexity: <span id="time"></span></h3><p id="timeWhy"></p>
+  <h3>Space complexity: <span id="space"></span></h3><p id="spaceWhy"></p>
+  <h3>Pseudocode</h3><pre id="pseudocode"></pre>
+  <h3>Code (<span id="codeLanguage"></span>)</h3><pre id="code"></pre>
+  <details><summary>Animation script</summary><pre id="script"></pre></details>
+  <details><summary>Request sent</summary><pre id="request"></pre></details>
+  <details><summary>Full response</summary><pre id="response"></pre></details>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  let token;
+
+  async function api(path, body) {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(token && { Authorization: "Bearer " + token }) },
+      body: JSON.stringify(body),
+    });
+    const text = await res.text();
+    const json = text ? JSON.parse(text) : {};
+    if (!res.ok) throw new Error((json.error?.message ?? "Request failed") + " (" + res.status + ")");
+    return json;
+  }
+
+  async function run(form, message, action) {
+    const buttons = form.querySelectorAll("button");
+    buttons.forEach((b) => (b.disabled = true));
+    $("status").className = "";
+    $("status").textContent = message;
+    try {
+      $("status").textContent = await action();
+    } catch (err) {
+      $("status").className = "error";
+      $("status").textContent = err.message;
+    } finally {
+      buttons.forEach((b) => (b.disabled = false));
+    }
+  }
+
+  function readInput() {
+    const text = $("data").value.trim();
+    if (!text) return null;
+    let value;
+    try { value = JSON.parse(text); } catch { /* reported below */ }
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      throw new Error('Input must be a JSON object, for example {"array":[1,3,5],"target":3}');
+    }
+    return value;
+  }
+
+  $("auth").onsubmit = (event) => {
+    event.preventDefault();
+    const mode = event.submitter?.value ?? "login";
+    const email = $("email").value;
+    run($("auth"), "Please wait...", async () => {
+      const result = await api("/api/auth/" + mode, {
+        email, password: $("password").value, ...(mode === "register" && { name: email.split("@")[0] }),
+      });
+      token = result.accessToken;
+      $("auth").hidden = true;
+      $("ask").hidden = false;
+      return "Logged in as " + result.user.email;
+    });
+  };
+
+  $("ask").onsubmit = (event) => {
+    event.preventDefault();
+    run($("ask"), "Generating, this can take a minute...", async () => {
+      $("result").hidden = true;
+      const request = {
+        query: $("query").value,
+        requestType: $("type").value,
+        inputData: readInput(),
+        outputLanguage: $("language").value,
+        preferredLibrary: $("library").value,
+      };
+      const response = await api("/api/visualizations/generate", request);
+      const a = response.artifact;
+
+      // textContent, never innerHTML: the AI's text must not be treated as HTML
+      const show = (id, value) => ($(id).textContent = value);
+      show("title", a.approach.title);
+      show("explanation", a.approach.explanation);
+      show("time", a.timeComplexity.value);
+      show("timeWhy", a.timeComplexity.explanation);
+      show("space", a.spaceComplexity.value);
+      show("spaceWhy", a.spaceComplexity.explanation);
+      show("pseudocode", a.pseudocode);
+      show("codeLanguage", a.sourceCode.language);
+      show("code", a.sourceCode.code);
+      show("script", a.visualizationScript.code);
+      show("request", JSON.stringify(request, null, 2));
+      show("response", JSON.stringify(response, null, 2));
+      $("viz").srcdoc = a.visualizationScript.html;
+      $("result").hidden = false;
+      return response.cached ? "Loaded from the database (cached)" : "Generated by AI";
+    });
+  };
+</script>
+</body>
+</html>
