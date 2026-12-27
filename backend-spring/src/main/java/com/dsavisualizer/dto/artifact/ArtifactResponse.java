@@ -2,7 +2,7 @@ package com.dsavisualizer.dto.artifact;
 
 import com.dsavisualizer.enums.ArtifactStatus;
 import com.dsavisualizer.enums.ArtifactType;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.time.LocalDateTime;
 
 public record ArtifactResponse(

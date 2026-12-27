@@ -8,6 +8,7 @@ import { callAIModel } from "./modelSelector";
 import { parseAIResponse } from "./responseParser";
 import { validateArtifact } from "./responseValidator";
 import { NonRetryableError } from "../../utils/retryHandler";
+import { createVisualizationPage, resolveInputData } from "../visualization/visualizationService";
 
 export interface AIServiceResult {
   artifact: GeneratedArtifact;
@@ -22,13 +23,15 @@ export async function getAIResponse(
   requestId: string
 ): Promise<AIServiceResult> {
   const config = getAIConfig();
+  const inputData = resolveInputData(request.query, request.inputData);
 
   const prompt = getPrompt(
     request.query,
     request.requestType,
     request.requirements,
     request.visualizationLibrary,
-    request.outputLanguage
+    request.outputLanguage,
+    inputData
   );
 
   const startMs = Date.now();
@@ -67,8 +70,26 @@ export async function getAIResponse(
     );
   }
 
+  // Turn the generated script into a page the frontend can show
+  const artifact = validation.artifact!;
+  if (artifact.visualizationScript) {
+    const { code } = artifact.visualizationScript;
+    const library = request.visualizationLibrary.toLowerCase();
+    try {
+      artifact.visualizationScript = {
+        library,
+        language: "javascript",
+        code,
+        html: createVisualizationPage({ library, code, inputData }),
+      };
+    } catch (err) {
+      // Here the bad script is the AI's fault, not the caller's
+      throw new NonRetryableError((err as Error).message, "AI_OUTPUT_VALIDATION_FAILED");
+    }
+  }
+
   return {
-    artifact: validation.artifact!,
+    artifact,
     provider: config.provider,
     model: config.model,
     promptVersion: PROMPT_VERSION,

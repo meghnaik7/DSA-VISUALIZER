@@ -15,6 +15,7 @@ export interface AIGenerationRequest {
   requestId?: string;
   requestType: RequestType;
   query: string;
+  inputData?: Record<string, unknown>;
   requirements: RequirementFlags;
   visualizationLibrary: string;
   outputLanguage: string;
@@ -41,6 +42,8 @@ export interface VisualizationScriptSection {
   library: string;
   language: string;
   code: string;
+  /** Ready-to-show page. Added by us after validation, never taken from the AI. */
+  html?: string;
 }
 
 export interface GeneratedArtifact {
